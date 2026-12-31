@@ -302,7 +302,9 @@ mod tests {
         let mut scene = Scene::default();
         snap(&mut scene, Vec3::ZERO);
         assert_eq!(quad_count(&scene), 12);
-        for quad in scene.parts[0].vertices.chunks_exact(4) {
+        let (quads, remainder) = scene.parts[0].vertices.as_chunks::<4>();
+        assert!(remainder.is_empty());
+        for quad in quads {
             let [a, b, c, d] = [
                 quad[0].position,
                 quad[1].position,
@@ -330,7 +332,9 @@ mod tests {
             assert!(vertices.iter().all(|v| v.position.x * side > 0.058
                 && v.position.y < 0.
                 && v.position.is_finite()));
-            for quad in vertices.chunks_exact(4) {
+            let (quads, remainder) = vertices.as_chunks::<4>();
+            assert!(remainder.is_empty());
+            for quad in quads {
                 let a = quad[0].position;
                 let b = quad[1].position;
                 let c = quad[2].position;
