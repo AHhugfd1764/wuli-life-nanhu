@@ -128,9 +128,9 @@ mod tests {
         let b = mouth_path(Vec3::ZERO, 1.);
         assert_eq!(a[0], b[0]);
         assert_eq!(a[0], vec3(0., -0.029, -0.088));
-        for i in 1..3 {
-            assert_eq!(a[i], vec3(-b[i].x, b[i].y, b[i].z));
-            assert!(a[i].distance(a[i - 1]) > 0.);
+        for (pair, mirrored) in a.windows(2).zip(b.iter().skip(1)) {
+            assert_eq!(pair[1], vec3(-mirrored.x, mirrored.y, mirrored.z));
+            assert!(pair[1].distance(pair[0]) > 0.);
         }
         let mut s = scene();
         mouth(&mut s, Vec3::ZERO);
