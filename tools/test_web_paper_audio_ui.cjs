@@ -55,4 +55,3 @@ async function run(browser,origin,touch){
  }finally{await ctx.close();}
 }
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let b;try{const origin='http://127.0.0.1:'+server.address().port;b=await chromium.launch({channel:process.env.RENDER_BROWSER||'msedge',args:['--mute-audio']});await run(b,origin,false);await run(b,origin,true);assert.equal(media,0);}finally{if(b)await b.close();await new Promise(r=>server.close(r));}})().catch(e=>{console.error(e);process.exitCode=1;});
-

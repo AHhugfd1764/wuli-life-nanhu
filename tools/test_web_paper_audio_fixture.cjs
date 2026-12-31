@@ -66,10 +66,3 @@ function instrument(){
   }finally{await ctx.close();}
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
-
-
-
-
-
-
-
