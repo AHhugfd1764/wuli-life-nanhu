@@ -20,6 +20,7 @@ MAX_GROUPS = 32
 MAX_FILE = 16 * 1024 * 1024
 MAX_TOTAL_BYTES = 1024 * 1024 * 1024
 MAX_PIXELS = 8_000_000
+MAX_CHUNKS = 4096
 MAX_TOTAL_PIXELS = 600_000_000
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,126}\.png", re.IGNORECASE)
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
@@ -113,7 +114,37 @@ def read(entry: Entry) -> bytes:
     return data
 
 
+def verify_png_framing(data: bytes) -> None:
+    # Pillow verifies chunk CRCs and decoded content below; additionally require
+    # bounded chunk framing, an initial IHDR and exact IEND at physical EOF.
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        reject("invalid_png")
+    pos, chunks, idat = 8, 0, False
+    while pos <= len(data) - 12:
+        chunks += 1
+        if chunks > MAX_CHUNKS:
+            reject("png_chunk_limit")
+        length = int.from_bytes(data[pos:pos + 4], "big")
+        kind = data[pos + 4:pos + 8]
+        end = pos + 12 + length
+        if end > len(data) or not all(65 <= c <= 90 or 97 <= c <= 122 for c in kind):
+            reject("invalid_png")
+        if chunks == 1 and (kind != b"IHDR" or length != 13):
+            reject("invalid_png")
+        if chunks > 1 and kind == b"IHDR":
+            reject("invalid_png")
+        if kind == b"IDAT":
+            idat = True
+        if kind == b"IEND":
+            if length or end != len(data) or not idat:
+                reject("invalid_png")
+            return
+        pos = end
+    reject("invalid_png")
+
+
 def decode(data: bytes) -> Image.Image:
+    verify_png_framing(data)
     try:
         with Image.open(io.BytesIO(data), formats=["PNG"]) as image:
             if image.format != "PNG" or image.mode not in {"RGB", "RGBA"} or getattr(image, "n_frames", 1) != 1:

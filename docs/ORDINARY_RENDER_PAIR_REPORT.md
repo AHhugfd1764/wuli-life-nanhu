@@ -32,7 +32,8 @@ Five distinct checks:
    size, 8 million pixels/frame and 600 million total decoded pixels are
    explicit local fixture bounds. This is not a concurrent-filesystem
    security boundary; compare immutable archives only. Invalid PNG,
-   animated/multiframe, and non-RGB/RGBA PNG are rejected.
+   animated/multiframe, and non-RGB/RGBA PNG are rejected. Require bounded PNG
+   chunk framing (4,096 chunks), initial IHDR and exact IEND at physical EOF.
 3. **Encoded vs decoded equality.** Count SHA-identical encoded frames
    separately from strict decoded RGBA pixel identity. A metadata or
    compression-only change may have an identical decoded image; an opaque RGB
