@@ -113,7 +113,9 @@ mod tests {
         nose(&mut s, Vec3::ZERO);
         let p = vertices(&s);
         assert_eq!(p.len(), 8);
-        for q in p.chunks_exact(4) {
+        let (faces, remainder) = p.as_chunks::<4>();
+        assert!(remainder.is_empty());
+        for q in faces {
             assert!(area(q) > 0.);
         }
         assert!(p.iter().all(|v| v.x.abs() <= 0.009001
@@ -146,7 +148,9 @@ mod tests {
         let p = vertices(&s);
         assert_eq!(p.len(), 12);
         let mut total = 0.;
-        for x in p.chunks_exact(4) {
+        let (faces, remainder) = p.as_chunks::<4>();
+        assert!(remainder.is_empty());
+        for x in faces {
             let v = area(x);
             assert!(v > 0.);
             total += v;
@@ -176,7 +180,9 @@ mod tests {
         toes(&mut s, Vec3::ZERO, 0xffeed6);
         let p = vertices(&s);
         assert_eq!(p.len(), 8);
-        for q in p.chunks_exact(4) {
+        let (faces, remainder) = p.as_chunks::<4>();
+        assert!(remainder.is_empty());
+        for q in faces {
             assert!(area(q) > 0.);
         }
         assert!(p.iter().all(|v| v.x.abs() >= 0.005
