@@ -40,9 +40,15 @@ pub struct Journal {
     pub records: Records,
     pub photos: [Option<Texture2D>; 3],
     pub pending_photo: Option<usize>,
+    photo_serial: u32, // Session-only audio observation, not a record or reward.
     pub focus: f32,
     pub flash: f32,
     page: usize,
+}
+impl Journal {
+    pub(crate) fn observation_foley_state(&self) -> (u32, u8) {
+        (self.photo_serial, self.leaves)
+    }
 }
 struct Lap {
     start: f32,
@@ -129,6 +135,7 @@ impl Game {
             self.journal.photos[i] = Some(Texture2D::from_rgba8(480, 270, &pixels));
         }
         self.journal.page = i;
+        self.journal.photo_serial = self.journal.photo_serial.wrapping_add(1);
     }
     pub fn update_awards(&mut self) {
         if !self.trial {
