@@ -199,7 +199,9 @@ mod tests {
         BOOK.leaf_edges(&mut s);
         let p = points(&s);
         assert_eq!(p.len(), 12);
-        for q in p.chunks_exact(4) {
+        let (quads, remainder) = p.as_chunks::<4>();
+        assert!(remainder.is_empty());
+        for q in quads {
             assert!(
                 q.iter()
                     .all(|v| (v.x - BOOK.fore_edge() - 0.0002).abs() < 1e-6
