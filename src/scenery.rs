@@ -2516,6 +2516,7 @@ mod tests {
         let mut wb = SceneryBatch::new(None, &mut scratch);
         emit_cutout_wildlife(
             &bf_only,
+            None,
             cam_pos,
             &open_planes,
             cam_right,
