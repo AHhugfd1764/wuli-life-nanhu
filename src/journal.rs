@@ -2,6 +2,7 @@
 use super::*;
 use zhiyuan::PLACES;
 mod board;
+mod photo_pixels;
 mod records;
 #[derive(Default, Clone, Copy)]
 pub struct Records {
@@ -118,17 +119,9 @@ impl Game {
         if w == 0 || h == 0 {
             return;
         }
-        // Framebuffer rows are bottom-up, unlike uploaded photo textures.
-        let mut pixels = Vec::with_capacity(480 * 270 * 4);
-        let scale = (w as f32 / 480.).min(h as f32 / 270.);
-        for y in 0..270 {
-            for x in 0..480 {
-                let u = (w as f32 * 0.5 + (x as f32 - 239.5) * scale) as usize;
-                let v = (h as f32 * 0.5 + (y as f32 - 134.5) * scale) as usize;
-                let at = ((h - 1 - v.min(h - 1)) * w + u.min(w - 1)) * 4;
-                pixels.extend_from_slice(&image.bytes[at..at + 4]);
-            }
-        }
+        let Some(pixels) = photo_pixels::center_crop(w, h, &image.bytes) else {
+            return;
+        };
         if let Some(photo) = &self.journal.photos[i] {
             photo.update_from_bytes(480, 270, &pixels);
         } else {
