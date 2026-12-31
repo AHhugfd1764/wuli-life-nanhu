@@ -7,6 +7,13 @@ profile. Provide a directory containing the existing local index, standard
 WASM, and JavaScript/CSS files (flat uncompressed preview). Do not point at
 a private build or personal browser directory.
 
+**Prerequisites:** the tested standard preview must include the existing
+ordinary photo center-crop/readback, responsive menu geometry, nature
+ambience, ordinary photo/map foley, paper-source cancellation/disconnection,
+and the ordinary contact sounds. An older build lacking any of these
+features is not a supported baseline and may correctly fail a contract.
+The tool does not create, backfill, or skip a missing application feature.
+
 Use Node.js, Playwright with WebSocket routing support (tested with 1.66),
 and a local Edge browser; Chrome is also selectable via `RENDER_BROWSER`.
 Install dependencies using your project's normal environment, not from
