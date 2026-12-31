@@ -145,6 +145,9 @@ impl Output {
     fn thump(&self, samples: Vec<f32>) {
         self.play_pcm(samples, RATE);
     }
+    fn map_fold(&self, samples: Vec<f32>) {
+        self.play_pcm(samples, RATE);
+    }
     fn play_pcm(&self, samples: Vec<f32>, rate: u32) {
         let _ = self
             .handle
@@ -168,6 +171,7 @@ struct Output(Vec<f32>);
 unsafe extern "C" {
     fn nanhu_music(gain: f32, enabled: i32, track: i32) -> i32;
     fn nanhu_thump(data: *const f32, count: usize, rate: u32);
+    fn nanhu_map_fold(data: *const f32, count: usize, rate: u32);
     fn nanhu_motor(data: *const f32, count: usize, rate: u32, gain: f32, speed: f32);
 }
 #[cfg(target_arch = "wasm32")]
@@ -193,6 +197,11 @@ impl Output {
     }
     fn thump(&self, samples: Vec<f32>) {
         self.play_pcm(samples, RATE);
+    }
+    fn map_fold(&self, samples: Vec<f32>) {
+        // Navigation is allowed in map/directory UI; the normal thump
+        // adapter deliberately continues to reject those screen modes.
+        unsafe { nanhu_map_fold(samples.as_ptr(), samples.len(), RATE) }
     }
     fn play_pcm(&self, samples: Vec<f32>, rate: u32) {
         // The Web Audio adapter copies the samples before returning.
@@ -631,7 +640,7 @@ impl Music {
             if let Some(fold) = map_fold {
                 // Paper foley follows the master volume, not the background
                 // track's map ducking; observe() already excludes muted/paused.
-                output.thump(map_foley::samples(fold, self.mix.volume as f32 * 0.012));
+                output.map_fold(map_foley::samples(fold, self.mix.volume as f32 * 0.012));
             }
             if let Some(contact) = footsteps::step(g, &mut self.footsteps, fx) {
                 output.thump(contact);
