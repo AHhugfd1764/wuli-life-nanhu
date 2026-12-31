@@ -111,6 +111,12 @@ class PublicReview(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(report["cumulative"]["unexpected"], 1)
         self.assertNotIn("extra.txt", raw)
+        self.git("checkout", "--detach", self.base)
+        (self.repo / "docs" / "alpha.txt").unlink()
+        deleted = self.commit()
+        report = self.report([tool.Review(self.base, deleted, ("docs/alpha.txt",))], head=deleted)
+        self.assertTrue(report["strict_match"])
+        self.assertEqual(report["cumulative"]["actual"], 1)
 
     def test_3_old_base_and_new_head_blob_mismatches(self):
         self.git("checkout", "--detach", self.base)
