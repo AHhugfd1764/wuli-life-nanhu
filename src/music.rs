@@ -3,6 +3,7 @@ use super::*;
 mod arsenal;
 mod foley;
 mod footsteps;
+mod map_foley;
 use foley::recording;
 mod sniper;
 mod steel;
@@ -479,6 +480,7 @@ pub struct Music {
     available: bool,
     rotor_active: bool,
     footsteps: footsteps::Tracker,
+    map_foley: map_foley::Tracker,
 }
 impl Music {
     pub fn new(scripted: bool) -> Self {
@@ -492,6 +494,7 @@ impl Music {
             available: output.is_some(),
             rotor_active: false,
             footsteps: footsteps::Tracker::default(),
+            map_foley: map_foley::Tracker::default(),
             tried_output: scripted || has_track,
             mix: Mix::default(),
             track: 0,
@@ -568,6 +571,17 @@ impl Music {
             self.mix.adjust(delta);
         }
         self.mix.step(get_frame_time(), paused, g.map);
+        let map_fold = self.map_foley.observe(
+            g.map,
+            matches!(g.mode, PlayMode::Sightseeing | PlayMode::Daily),
+            !paused && !self.mix.muted,
+        );
+        // Only a real, audible map edge may initialize an otherwise silent
+        // public build. Scripted captures have already opted out of audio.
+        if !self.tried_output && map_fold.is_some() {
+            self.tried_output = true;
+            self.output = Output::open(self.track);
+        }
         let shot = g.raid.shot_sound.take();
         let surface = g.raid.impact_sound.take();
         let impact = std::mem::take(&mut g.raid.sound);
@@ -614,6 +628,11 @@ impl Music {
             } else {
                 (self.mix.gain * 3.).min(0.54)
             };
+            if let Some(fold) = map_fold {
+                // Paper foley follows the master volume, not the background
+                // track's map ducking; observe() already excludes muted/paused.
+                output.thump(map_foley::samples(fold, self.mix.volume as f32 * 0.012));
+            }
             if let Some(contact) = footsteps::step(g, &mut self.footsteps, fx) {
                 output.thump(contact);
             }
