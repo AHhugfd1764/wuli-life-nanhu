@@ -59,4 +59,3 @@ The five synthetic test groups cover set completeness/no identity output, local
 read boundary/size and corruption checks (actual hardlink and junction on Windows; file symlink may be
 unavailable), encoded vs decoded equality and read-only snapshots, pixel/alpha
 and dimension differences, and the unchanged strict exit under diagnostics.
-
