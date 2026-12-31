@@ -138,10 +138,12 @@ mod tests {
     use super::*;
     #[test]
     fn indoor_virtual_state_and_fixed_camera_are_ordinary_only() {
-        let mut g = Game::default();
-        g.mode = PlayMode::Sightseeing;
         let centre = library::CENTER;
-        g.p = centre + Vec2::splat(1000.);
+        let mut g = Game {
+            mode: PlayMode::Sightseeing,
+            p: centre + Vec2::splat(1000.),
+            ..Default::default()
+        };
         assert!(indoor(&g, xyz(centre, 1.6)));
         g.p = centre;
         assert!(indoor(&g, xyz(centre + Vec2::splat(1000.), 1.6)));
