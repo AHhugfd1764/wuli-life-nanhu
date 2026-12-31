@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn header_and_image_have_separate_bounds() {
-        assert!(HEADER.y + HEADER.h < IMAGE.y);
+        const { assert!(HEADER.y + HEADER.h < IMAGE.y) };
         assert_eq!(hit(center(HEADER)), None);
         assert_eq!(hit(center(IMAGE)), Some(Navigation::Next));
     }
