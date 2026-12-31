@@ -357,9 +357,10 @@ mod tests {
     #[test]
     fn dust_keeps_exact_motion_glow_and_radius_at_all_sizes() {
         let geometry = MenuGeometry::default();
+        assert_eq!(geometry.dust.len(), 40);
         for l in frames() {
             for time in [0., 0.125, 12.75, 719.25, 3599.9] {
-                for i in 0..40 {
+                for (i, dust) in geometry.dust.iter().enumerate() {
                     let seed = i as f32 * 15.37;
                     let depth = 0.55 + 0.45 * seed.cos();
                     let t = time * (0.26 + depth * 0.48) + seed;
@@ -369,7 +370,7 @@ mod tests {
                         + 9. * (0.81 * t).cos();
                     let glow = (0.35 + 0.34 * t.cos()) * depth;
                     let r = l.scale * (0.6 + depth * 1.6);
-                    assert_eq!(geometry.dust[i].sample(time, l), (x, y, glow, r));
+                    assert_eq!(dust.sample(time, l), (x, y, glow, r));
                 }
             }
         }
