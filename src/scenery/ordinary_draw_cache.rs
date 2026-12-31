@@ -37,6 +37,16 @@ pub(super) struct HaloDraw {
     pub colors: [Color; 4],
 }
 impl OrdinaryDraw {
+    pub(super) fn select<'a>(
+        slot: &'a std::cell::OnceCell<Self>,
+        data: &SceneryData,
+        mode: crate::PlayMode,
+        thermal: f32,
+    ) -> Option<&'a Self> {
+        (matches!(mode, crate::PlayMode::Sightseeing | crate::PlayMode::Daily) && thermal == 0.)
+            .then(|| slot.get_or_init(|| Self::new(data)))
+    }
+
     pub(super) fn new(data: &SceneryData) -> Self {
         Self {
             egrets: data
@@ -94,6 +104,19 @@ impl OrdinaryDraw {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ordinary_cache_is_lazy_and_never_selected_outside_normal_visual_mode() {
+        let data = SceneryData::bake();
+        let slot = std::cell::OnceCell::new();
+        assert!(OrdinaryDraw::select(&slot, &data, crate::PlayMode::Invasion, 0.).is_none());
+        assert!(OrdinaryDraw::select(&slot, &data, crate::PlayMode::Daily, 1.).is_none());
+        assert!(slot.get().is_none());
+        let a = OrdinaryDraw::select(&slot, &data, crate::PlayMode::Sightseeing, 0.).unwrap();
+        let b = OrdinaryDraw::select(&slot, &data, crate::PlayMode::Daily, 0.).unwrap();
+        assert!(std::ptr::eq(a, b));
+        assert!(OrdinaryDraw::select(&slot, &data, crate::PlayMode::Invasion, 0.).is_none());
+    }
+
     type Bits = ([u32; 3], [u32; 2], [u32; 4], [u8; 4]);
     fn mesh(draw: impl FnOnce(&mut SceneryBatch<'_>)) -> (Vec<Bits>, Vec<u16>) {
         let mut scratch = SceneryScratch {

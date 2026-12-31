@@ -1505,14 +1505,7 @@ impl SceneryAssets {
 
     pub(crate) fn draw_campus(&self, cam: &Camera3D, g: &crate::Game, thermal: f32) {
         let (time, atmosphere, lite, calm) = (g.time, g.atmosphere, g.lite, g.calm);
-        let ordinary = (matches!(
-            g.mode,
-            crate::PlayMode::Sightseeing | crate::PlayMode::Daily
-        ) && thermal == 0.)
-            .then(|| {
-                self.ordinary_draw
-                    .get_or_init(|| OrdinaryDraw::new(&self.data))
-            });
+        let ordinary = OrdinaryDraw::select(&self.ordinary_draw, &self.data, g.mode, thermal);
         let raining = g.weather == crate::Weather::Rain;
         let view = cam.position.extend(time);
         let mood = atmosphere as f32;
