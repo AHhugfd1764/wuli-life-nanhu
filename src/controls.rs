@@ -180,6 +180,32 @@ enum Mode {
     Lesson(usize),
     Paused,
 }
+// Both the roaming countdown and a raid result can replace the round
+// without ever leaving Playing. Neither is a mouse-mode shortcut screen.
+fn ending(g: &Game) -> bool {
+    g.event_active() || (g.mode == PlayMode::Invasion && g.raid.finished())
+}
+
+#[test]
+fn mouse_capture_boundary_includes_manual_and_timed_respawn() {
+    for (timer, enter) in [
+        (incident::RESTART_READY, true),
+        (incident::AUTO_RESTART, false),
+    ] {
+        let mut g = Game {
+            first_person: true,
+            ..Game::default()
+        };
+        assert!(!ending(&g));
+        g.lose_health(g.health);
+        assert!(ending(&g));
+        g.downed = timer;
+        assert!(g.step_ending(0., enter));
+        assert!(!ending(&g));
+        assert!(g.first_person && !g.chase.free);
+    }
+}
+
 pub struct Controls {
     planning: bool,
     mode: Mode,
@@ -514,9 +540,10 @@ impl Controls {
                             self.size = size;
                             self.settling = 2;
                         }
+                        let in_event = ending(g);
                         #[cfg(not(target_arch = "wasm32"))]
                         let raw = {
-                            if is_key_pressed(KeyCode::V) {
+                            if !in_event && is_key_pressed(KeyCode::V) {
                                 self.drag = !self.drag;
                                 self.apply();
                                 g.say(
@@ -585,22 +612,25 @@ impl Controls {
                         } else {
                             self.click_start = None;
                         }
-                        let in_event = g.event_active();
                         // At 13 FPS an ordinary frame takes 77 ms (up to 100 ms
                         // with display quantization). Keep timers in real time.
                         g.tick(get_frame_time().min(0.1), scene, self);
                         if is_mouse_button_released(MouseButton::Left) {
                             self.click_start = None;
                         }
-                        #[cfg(target_arch = "wasm32")]
-                        if in_event != g.event_active() {
-                            unsafe {
-                                nanhu_event(g.event_active() as i32);
+                        let now_ending = ending(g);
+                        if in_event && !now_ending {
+                            *hide = false;
+                            // Construction takes over the pointer below.
+                            if !g.raid.planning() {
+                                self.apply();
                             }
                         }
-                        if in_event && !g.event_active() {
-                            *hide = false;
-                            self.apply();
+                        #[cfg(target_arch = "wasm32")]
+                        if in_event != now_ending && !g.raid.planning() {
+                            unsafe {
+                                nanhu_event(now_ending as i32);
+                            }
                         }
                     }
                 }
