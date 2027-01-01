@@ -27,9 +27,13 @@
     if (music.volume !== 0) music.volume = 0;
     if (!music.paused) music.pause();
   }
-  let mode = -1, eventActive = false, drag = false, last = null, pending = false, serial = 0;
+  let mode = -1, eventActive = false, showingResult = false, drag = false, last = null, pending = false, serial = 0;
   let dx = 0, dy = 0, dragHeld = false, preferDrag = false, resumeLock = false;
-  let effects, motor;
+  let effects, motor, wind;
+  function stopWind() {
+    wind?.source.stop();
+    wind = undefined;
+  }
   function stopMotor() {
     motor?.source.stop();
     motor = undefined;
@@ -84,7 +88,7 @@
     screen.style.cursor = mode !== 1 ? 'default' : drag ? (dragHeld ? 'grabbing' : 'grab') : 'none';
     // Until the first game mode arrives, the startup loader owns this status.
     if (mode < 0) return;
-    message.textContent = mode === 1 && drag && !eventActive && !touch?.enabled ? '左键拖动视角　·　V 尝试锁定　·　Esc 暂停' : '';
+    message.textContent = mode === 1 && drag && !eventActive && !showingResult && !touch?.enabled ? '左键拖动视角　·　V 尝试锁定　·　Esc 暂停' : '';
   }
   function fallback(id) {
     if (!pending || id !== serial || !active() || locked()) return;
@@ -119,6 +123,7 @@
   }
   function leave() {
     stopMotor();
+    stopWind();
     ++serial;
     pending = drag = false;
     reset();
@@ -143,7 +148,7 @@
     reload.focus({preventScroll:true});
   }, {once:true});
   window.addEventListener('blur', () => { pauseSong(); leave(); });
-  window.addEventListener('pagehide', () => { pauseSong(); stopMotor(); });
+  window.addEventListener('pagehide', () => { pauseSong(); stopMotor(); stopWind(); });
   // Keep the gesture, but re-anchor in the new viewport on the next move.
   window.addEventListener('resize', resetMotion);
   document.addEventListener('visibilitychange', () => { if(document.hidden) { pauseSong(); leave(); } });
@@ -229,59 +234,69 @@
         const note = completed < total ? '场景准备  ' + (completed + 1) + ' / ' + total : '准备完成';
         window.nanhuBoot?.(label, 68 + 32 * Math.min(1,fraction), note);
       };
-      // Start once when the title is interactive. The character picker shares
-      // any outstanding request, including a retry of a failed background fetch.
-      const raidHash = 'embedded-raid-assets';
-      let packed, fetching = false, waiting = false, failed = false, consumed = false;
-      async function fetchPack() {
-        if (fetching || consumed || packed) return;
-        fetching = true;
-        failed = false;
-        const abort = new AbortController();
-        const timer = setTimeout(() => abort.abort(), 90000);
-        const panel = document.getElementById('raid-load');
-        const status = panel.querySelector('span'), retry = panel.querySelector('button');
-        retry.hidden = true;
-        status.textContent = '正在加载奶蛙模型与贴图…';
-        try {
-          if (delivery) {
-            packed = await delivery.get('raid.bin', !!retry.onclick);
-            return;
+      // The shared raid bundle warms up after the title. The library pack is
+      // first requested by the library menu. The two prefetches may overlap,
+      // but only the reader awaited by Rust owns the retry panel.
+      function packReader(name, hash, label) {
+        let bytes, fetching = false, waiting = false, failed = false, consumed = false;
+        let retrying = false;
+        async function fetchPack() {
+          if (fetching || consumed || bytes) return;
+          fetching = true;
+          failed = false;
+          const abort = new AbortController();
+          const timer = setTimeout(() => abort.abort(), 90000);
+          try {
+            if (delivery) {
+              bytes = await delivery.get(name, retrying);
+              return;
+            }
+            const response = await fetch('./' + name, {signal:abort.signal, cache:retrying ? 'reload' : 'default'});
+            if (!response.ok) throw Error('pack');
+            const data = new Uint8Array(await response.arrayBuffer());
+            const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+            if (Array.from(sum, x => x.toString(16).padStart(2,'0')).join('') !== hash) throw Error('pack');
+            bytes = data;
+          } catch {
+            retrying = true;
+            failed = waiting;
+            if (waiting) show(true);
+          } finally {
+            clearTimeout(timer);
+            fetching = false;
           }
-          const response = await fetch('./raid.bin', {signal:abort.signal, cache:retry.onclick ? 'reload' : 'default'});
-          if (!response.ok) throw Error('pack');
-          const bytes = new Uint8Array(await response.arrayBuffer());
-          const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-          if (Array.from(sum, x => x.toString(16).padStart(2,'0')).join('') !== raidHash) throw Error('pack');
-          packed = bytes;
-        } catch {
-          failed = waiting;
-          status.textContent = '奶蛙资源加载失败，请检查网络';
-          retry.hidden = false;
-          retry.onclick = fetchPack;
-        } finally {
-          clearTimeout(timer);
-          fetching = false;
         }
-      }
-      env.nanhu_pack = (ptr, len) => {
-        if (!packed && !fetching && !failed) fetchPack();
-        if (!ptr) {
-          if (len && !waiting && !packed) {
+        function show(error) {
+          const panel = document.getElementById('raid-load');
+          const retry = panel.querySelector('button');
+          panel.hidden = false;
+          panel.querySelector('span').textContent = error
+            ? label + '加载失败，请检查网络' : '正在加载' + label + '…';
+          retry.hidden = !error;
+          retry.onclick = error ? () => { show(false); fetchPack(); } : null;
+        }
+        return (ptr, len) => {
+          if (!ptr && len && !waiting && !bytes) {
             waiting = true;
-            document.getElementById('raid-load').hidden = false;
+            show(false);
             touch?.mode(0);
           }
-          return packed?.length || 0;
-        }
-        if (packed?.length !== len) return 0;
-        new Uint8Array(wasm_memory.buffer, ptr, len).set(packed);
-        consumed = true;
-        packed = null;
-        document.getElementById('raid-load').hidden = true;
-        screen.focus({preventScroll:true});
-        return len;
-      };
+          if (!bytes && !fetching && !failed) fetchPack();
+          if (!ptr) return bytes?.length || 0;
+          if (bytes?.length !== len) return 0;
+          new Uint8Array(wasm_memory.buffer, ptr, len).set(bytes);
+          consumed = true;
+          bytes = null;
+          if (waiting) {
+            document.getElementById('raid-load').hidden = true;
+            screen.focus({preventScroll:true});
+          }
+          return len;
+        };
+      }
+      const raidPack = packReader('raid.bin', 'embedded-raid-assets', '奶蛙模型与贴图');
+      const fieldPack = packReader('field.bin', 'embedded-field-assets', '图书馆装备');
+      env.nanhu_pack = (ptr, len, id) => (id === 1 ? fieldPack : raidPack)(ptr, len);
       // Only an explicit Start/Resume action asks for pointer capture.
       env.nanhu_resume = () => {
         if (mode !== 5) return;
@@ -325,8 +340,50 @@
       }
       // Inventory and funds form one indivisible snapshot. Combining fields
       // across two runs could duplicate purchases or resurrect spent supplies.
+      // Wave checkpoints and personal runs stay on the device. Compare with the
+      // original record before replacing it, including when retiring a run.
+      const guardKey = 'nanhu.defense.v1';
+      env.nanhu_guard_load = (ptr, capacity) => {
+        try {
+          const raw = window.localStorage.getItem(guardKey);
+          if (raw === null) return 0;
+          if (!raw || raw.length > 2097152) return -1;
+          const bytes = new TextEncoder().encode(raw);
+          if (!capacity) return bytes.length;
+          if (bytes.length > capacity) return -1;
+          new Uint8Array(wasm_memory.buffer, ptr, bytes.length).set(bytes);
+          return bytes.length;
+        } catch { return -1; }
+      };
+      env.nanhu_guard_save = (prev, n, ptr, len, bankPtr, bankLen) => {
+        try {
+          const store = window.localStorage, decoder = new TextDecoder();
+          const read = (at, size) => decoder.decode(new Uint8Array(wasm_memory.buffer, at, size));
+          const before = n ? read(prev, n) : null, next = read(ptr, len);
+          if (pendingBank !== null || bankBusy) return 0;
+          if (!walletReadable || store.getItem(guardKey) !== before ||
+              store.getItem(bankKey) !== baseline) return -1;
+          const balance = bankLen ? read(bankPtr, bankLen) : null;
+          store.setItem(guardKey, next);
+          if (store.getItem(guardKey) !== next) return -1;
+          if (balance !== null) {
+            try {
+              store.setItem(bankKey, balance);
+            } catch {
+              // Storage quota can allow the slot but reject the inventory.
+              if (store.getItem(guardKey) !== next) return -1;
+              if (before === null) store.removeItem(guardKey);
+              else store.setItem(guardKey, before);
+              return 0;
+            }
+            if (store.getItem(bankKey) !== balance) return -1;
+            baseline = balance;
+          }
+          return 1;
+        } catch { return 0; }
+      };
       const bankKey = 'nanhu.extraction.v3';
-      let baseline = null, pendingBank = null, bankBusy = false, bankRetry = 0;
+      let walletReadable = true, baseline = null, pendingBank = null, bankBusy = false, bankRetry = 0;
       function warnBank(text) {
         bankWarning = text;
         updateSaveWarning();
@@ -342,13 +399,17 @@
           baseline = raw;
           return bytes.length;
         } catch {
+          walletReadable = false;
           // A failed read is never permission to overwrite an existing save.
           // Only allow a retry against empty storage, never a populated slot.
           warnBank('暂时无法读取仓库，使用临时配置。请恢复存储权限后刷新。');
           return 0;
         }
       };
-      env.nanhu_bank_invalid = () => warnBank('仓库记录无法读取，已保留原记录。本页改动不会保存。');
+      env.nanhu_bank_invalid = () => {
+        walletReadable = false;
+        warnBank('仓库记录无法读取，已保留原记录。本页改动不会保存。');
+      };
       function commitBank() {
         if (pendingBank === null || bankBusy) return;
         function write() {
@@ -361,6 +422,7 @@
           }
           if (current !== pendingBank) store.setItem(bankKey, pendingBank);
           if (store.getItem(bankKey) !== pendingBank) throw new Error('Inventory write failed');
+          walletReadable = true;
           baseline = pendingBank;
           pendingBank = null;
           warnBank('');
@@ -656,6 +718,20 @@
         source.buffer = buffer;
         return source;
       }
+      env.nanhu_wind = (ptr, count, rate, gain) => {
+        if (gain <= 0 || mode !== 1 || !active() || effects?.state !== 'running') return stopWind();
+        if (!wind) {
+          const source = sound(ptr, count, rate);
+          const level = effects.createGain();
+          level.gain.value = 0;
+          source.loop = true;
+          source.connect(level);
+          level.connect(effects.destination);
+          source.start();
+          wind = {source, level};
+        }
+        wind.level.gain.setTargetAtTime(gain, effects.currentTime, 0.025);
+      };
       env.nanhu_motor = (ptr, count, rate, gain, speed) => {
         if (gain <= 0 || mode !== 1 || !active() || effects?.state !== 'running') return stopMotor();
         if (!motor) {
@@ -707,6 +783,11 @@
         touch.soloItem(lastItem);
       };
       env.nanhu_touch = flags => {
+        // Queries and negative UI codes do not change the result state.
+        if (flags >= 0 && showingResult !== Boolean(flags & 256)) {
+          showingResult = Boolean(flags & 256);
+          updateCursor();
+        }
         // Query calls (-3, -4) must not move the FPS widget between frames.
         if (flags === -1 || flags === -2 || flags === -5 || flags === -6 || flags === -7 || flags === -8 || flags === -9 || flags === -12 || flags === -15) {
           const page = flags === -1 ? 'title' : flags === -6 ? 'workshop' : flags === -7 ? 'about' : flags === -8 ? 'depot' : flags === -9 ? 'library' : flags === -12 ? 'notices' : flags === -15 ? 'fitting' : 'panel';
@@ -869,7 +950,7 @@
       env.nanhu_update_check = () => {
         if (delivery && !preloadStarted) {
           preloadStarted = true;
-          setTimeout(() => delivery.whenActive(fetchPack), 250);
+          setTimeout(() => delivery.whenActive(() => raidPack(0, 0)), 250);
         }
         if (updStatus === 1) return;
         updStatus = 1;
@@ -1131,7 +1212,7 @@
     else if (location.origin === 'https://app.liunianai.cn') fail();
     else {
       window.nanhuBoot?.('正在启动游戏引擎', 4, '正在读取本地构建');
-      start('./nanhu.wasm?v=1521-library');
+      start('./nanhu.wasm?v=184-field');
     }
   }
 })();
